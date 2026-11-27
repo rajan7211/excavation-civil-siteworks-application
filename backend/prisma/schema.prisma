@@ -1,0 +1,225 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  SUPER_ADMIN
+  ADMIN
+  EDITOR
+}
+
+enum EquipmentAvailability {
+  AVAILABLE
+  IN_USE
+  MAINTENANCE
+}
+
+enum EnquiryStatus {
+  NEW
+  CONTACTED
+  QUOTATION_SENT
+  CONVERTED
+  CLOSED
+}
+
+model User {
+  id           String        @id @default(uuid())
+  email        String        @unique
+  name         String
+  passwordHash String
+  role         Role          @default(EDITOR)
+  isActive     Boolean       @default(true)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  enquiryNotes EnquiryNote[]
+  auditLogs    AuditLog[]
+
+  @@index([email])
+  @@index([role])
+}
+
+model Project {
+  id             String         @id @default(uuid())
+  title          String
+  slug           String         @unique
+  description    String         @db.Text
+  location       String
+  category       String         // e.g. Residential, Commercial, Civil, Environmental
+  client         String?
+  completionDate DateTime?
+  coverImage     String?
+  featured       Boolean        @default(false)
+  isPublished    Boolean        @default(true)
+  isArchived     Boolean        @default(false)
+  order          Int            @default(0)
+  seoTitle       String?
+  seoDescription String?        @db.Text
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  images         ProjectImage[]
+
+  @@index([slug])
+  @@index([category])
+  @@index([isPublished, isArchived])
+  @@index([featured])
+}
+
+model ProjectImage {
+  id        String   @id @default(uuid())
+  projectId String
+  project   Project  @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  url       String
+  caption   String?
+  order     Int      @default(0)
+  isCover   Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([projectId])
+}
+
+model Service {
+  id               String   @id @default(uuid())
+  title            String
+  slug             String   @unique
+  shortDescription String?  @db.Text
+  description      String   @db.Text
+  category         String?  // e.g. Residential, Commercial, Civil, Environmental
+  coverImage       String?
+  galleryImages    Json?    // Array of image URLs or metadata
+  iconName         String?
+  featured         Boolean  @default(false)
+  isPublished      Boolean  @default(true)
+  isArchived       Boolean  @default(false)
+  order            Int      @default(0)
+  seoTitle         String?
+  seoDescription   String?  @db.Text
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([slug])
+  @@index([isPublished, isArchived])
+  @@index([category])
+}
+
+model Equipment {
+  id             String                @id @default(uuid())
+  name           String
+  slug           String                @unique
+  category       String                // e.g. Excavators, Bulldozers, Dump Trucks, Loaders, Rollers, JCB
+  description    String                @db.Text
+  image          String?
+  specifications Json                  // Key-value specifications entered by admin
+  availability   EquipmentAvailability @default(AVAILABLE)
+  isArchived     Boolean               @default(false)
+  order          Int                   @default(0)
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  @@index([slug])
+  @@index([category])
+  @@index([availability])
+  @@index([isArchived])
+}
+
+model Enquiry {
+  id              String        @id @default(uuid())
+  name            String
+  phone           String
+  email           String?
+  location        String?
+  serviceRequired String?
+  estimatedArea   String?
+  message         String        @db.Text
+  attachments     Json?         // Array of attachment metadata / URLs
+  status          EnquiryStatus @default(NEW)
+  isArchived      Boolean       @default(false)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  notes           EnquiryNote[]
+
+  @@index([status])
+  @@index([phone])
+  @@index([createdAt])
+  @@index([isArchived])
+}
+
+model EnquiryNote {
+  id        String   @id @default(uuid())
+  enquiryId String
+  enquiry   Enquiry  @relation(fields: [enquiryId], references: [id], onDelete: Cascade)
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  note      String   @db.Text
+  createdAt DateTime @default(now())
+
+  @@index([enquiryId])
+}
+
+model Media {
+  id           String   @id @default(uuid())
+  filename     String
+  originalName String
+  mimeType     String
+  size         Int
+  path         String
+  url          String
+  altText      String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([filename])
+}
+
+model PageSEO {
+  id              String   @id @default(uuid())
+  pageSlug        String   @unique // e.g. home, about, services, projects, equipment, contact, quote
+  title           String
+  metaDescription String   @db.Text
+  canonicalUrl    String?
+  ogTitle         String?
+  ogDescription   String?  @db.Text
+  ogImage         String?
+  keywords        String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([pageSlug])
+}
+
+model SiteSetting {
+  id        String   @id @default(uuid())
+  key       String   @unique
+  value     String   @db.Text
+  group     String   @default("general") // general, contact, social, branding
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([key])
+  @@index([group])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String
+  entity    String
+  entityId  String?
+  details   Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([action])
+  @@index([entity])
+  @@index([createdAt])
+}

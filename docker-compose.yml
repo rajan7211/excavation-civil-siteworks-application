@@ -1,0 +1,81 @@
+services:
+  # ============================================================================
+  # 1. PostgreSQL Database Service
+  # ============================================================================
+  db:
+    image: postgres:16-alpine
+    container_name: excavation-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-excavation_siteworks}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-Sagar@12345}
+      POSTGRES_DB: ${POSTGRES_DB:-excavation_siteworks}
+    ports:
+      - "${DB_PORT:-5434}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-excavation_siteworks} -d ${POSTGRES_DB:-excavation_siteworks}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - excavation-network
+
+  # ============================================================================
+  # 2. NestJS Backend API Service
+  # ============================================================================
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: ${DOCKER_TARGET:-production}
+    container_name: excavation-backend
+    restart: unless-stopped
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      PORT: 3000
+      DATABASE_URL: postgresql://${POSTGRES_USER:-excavation_siteworks}:${POSTGRES_PASSWORD_ENCODED:-Sagar%4012345}@db:5432/${POSTGRES_DB:-excavation_siteworks}?schema=public
+      JWT_SECRET: ${JWT_SECRET:-ecs_super_secret_jwt_key_2026_dev}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost}
+      SEED_DATABASE: ${SEED_DATABASE:-true}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${BACKEND_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    networks:
+      - excavation-network
+
+  # ============================================================================
+  # 3. React / Vite Frontend Service
+  # ============================================================================
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: ${DOCKER_TARGET:-production}
+    container_name: excavation-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-80}:80"
+    networks:
+      - excavation-network
+
+volumes:
+  postgres_data:
+    name: excavation_postgres_data
+
+networks:
+  excavation-network:
+    name: excavation_network
+    driver: bridge
